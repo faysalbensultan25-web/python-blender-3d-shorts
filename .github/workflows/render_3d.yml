@@ -1,33 +1,39 @@
 name: Render 3D YouTube Short
 
 on:
-  workflow_dispatch: # ম্যানুয়ালি রান বাটন দেবে
+  workflow_dispatch:
 
 jobs:
   build-3d-video:
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # সর্বোচ্চ ১০ মিনিট চলবে, আটকে গেলে নিজেই বন্ধ হবে
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Install Blender, Xvfb & FFmpeg
+      - name: Setup Official Blender & Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender xvfb ffmpeg python3-pip
-          pip install edge-tts pydub
+          sudo apt-get install -y ffmpeg xvfb libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1
+          pip install edge-tts
+          # অফিসিয়াল Blender 4.2 LTS ডাউনলোড ও সেটআপ (হ্যাং হবে না)
+          wget -q https://blender.org
+          tar -xf blender-4.2.0-linux-x64.tar.xz
+          sudo mv blender-4.2.0-linux-x64 /opt/blender
+          sudo ln -s /opt/blender/blender /usr/local/bin/blender
 
       - name: Generate Voiceovers
         run: |
           python3 generate_audio.py
-          # সব অডিও একসাথে জোড়া লাগানো
-          ls -1 *.mp3 | sed "s/^/file '/;s/$/'/" > audio_list.txt
+          ls -1 *.mp3 | sort | sed "s/^/file '/;s/$/'/" > audio_list.txt
           ffmpeg -f concat -safe 0 -i audio_list.txt -c copy full_voice.mp3
 
-      - name: Render 3D Frames with Blender (Headless)
+      - name: Render 3D Frames (Fast Mode)
         run: |
           mkdir -p /tmp/frames
-          xvfb-run -a blender --background --python create_3d_scene.py
+          # রেন্ডার প্রোগ্রেস সরাসরি দেখার জন্য
+          xvfb-run -a -s "-screen 0 1280x720x24" blender -b --python-exit-code 1 --python create_3d_scene.py
 
       - name: Combine Frames & Audio into Final MP4
         run: |
